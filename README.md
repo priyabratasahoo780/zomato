@@ -80,26 +80,6 @@ All client requests (except direct service health checks or `notification-servic
 | `GET` | `/api/restaurants/:restaurantId/foods` | No | Restaurant | Get all food items for a restaurant |
 | `GET` | `/api/notifications` | No | Notification | Check notification service status (port `5003`) |
 
----
-
-## How It Helps Students, Employees, and Families
-
-### For Students
-- **Everyday Convenience**: Helps hostelers and college students quickly browse nearby restaurants, check transparent menu prices, and order affordable meals directly to their hostel or PG address during late-night study sessions or busy exam weeks.
-- **Flexibility to Cancel**: If plans change last minute (e.g., friends decide to eat out), orders in `PLACED` state can be cancelled immediately.
-- **Real-World Learning Architecture**: For computer science / software engineering students, this codebase demonstrates a practical microservices setup using an API Gateway, SQL (PostgreSQL) + NoSQL (MongoDB) polyglot databases, JWT authentication, and asynchronous RabbitMQ event handling.
-
-### For Employees & Working Professionals
-- **Time-Saving During Workdays**: Eliminates the need to step out during tight sprint deadlines, back-to-back meetings, or late office hours—orders can be placed in seconds to an office or home `deliveryAddress`.
-- **Easy Order Tracking & History**: Authenticated order history (`GET /api/orders`) makes it simple to review past orders, total amounts, and order statuses for quick expense tracking or reordering.
-- **Instant Confirmation**: Asynchronous order confirmation notifications keep busy professionals informed without blocking the ordering flow.
-
-### For Families
-- **Shared Meal Planning**: Families can browse restaurant menus and item prices together before placing multi-item group orders (`items` array) in a single checkout.
-- **Doorstep Delivery Support**: Custom `deliveryAddress` per order makes it easy to send meals to parents, kids, or relatives at different locations.
-- **Peace of Mind & Control**: Instant order confirmation/cancellation events and clear order status (`PLACED` / `CANCELLED`) give households reliable control over family meal orders.
-
----
 
 ## Tech Stack
 
