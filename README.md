@@ -153,3 +153,13 @@ This starts PostgreSQL, MongoDB, RabbitMQ, `user-order-service`, `restaurant-ser
 1. Set the root directory to the target service (`api-gateway`, `services/user-order-service`, `services/restaurant-service`, or `services/notification-service`).
 2. Use the service's `Dockerfile` (or `npm install --omit=dev` + `npm start`).
 3. Configure the environment variables listed in that service's `.env.example` (`user-order-service` supports `DATABASE_URL` + `DB_SSL=true` for managed cloud PostgreSQL).
+
+### Option C: React Frontend (`frontend/`)
+- **Local Development:**
+  ```bash
+  cd frontend
+  npm install
+  npm run dev
+  ```
+- **Deploy on Render (Static Site):** Set **Root Directory** to `frontend`, **Build Command** to `npm install && npm run build`, and **Publish Directory** to `dist`.
+- Enter your deployed `api-gateway` URL in the top bar and click **Connect** (or set `VITE_API_GATEWAY_URL`).
