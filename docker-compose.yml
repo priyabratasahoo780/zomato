@@ -1,0 +1,112 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: zomato_users
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d zomato_users"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mongodb:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  user-order-service:
+    build:
+      context: ./services/user-order-service
+    restart: unless-stopped
+    environment:
+      PORT: 5001
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: zomato_users
+      DB_USER: postgres
+      DB_PASSWORD: postgres_password
+      JWT_SECRET: change_this_jwt_secret_in_production
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+    ports:
+      - "5001:5001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  restaurant-service:
+    build:
+      context: ./services/restaurant-service
+    restart: unless-stopped
+    environment:
+      PORT: 5002
+      MONGO_URI: mongodb://mongodb:27017/zomato_restaurants
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+    ports:
+      - "5002:5002"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  notification-service:
+    build:
+      context: ./services/notification-service
+    restart: unless-stopped
+    environment:
+      PORT: 5003
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+    ports:
+      - "5003:5003"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+    restart: unless-stopped
+    environment:
+      PORT: 4000
+      USER_ORDER_SERVICE_URL: http://user-order-service:5001
+      RESTAURANT_SERVICE_URL: http://restaurant-service:5002
+      NOTIFICATION_SERVICE_URL: http://notification-service:5003
+    ports:
+      - "4000:4000"
+    depends_on:
+      - user-order-service
+      - restaurant-service
+      - notification-service
+
+volumes:
+  postgres_data:
+  mongo_data:

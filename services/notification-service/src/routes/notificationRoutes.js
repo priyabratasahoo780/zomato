@@ -1,14 +1,8 @@
 const express = require("express");
+const { getNotifications } = require("../controllers/notificationController");
 
 const router = express.Router();
 
-router.get("/", (req, res) => {
-
-  res.json({
-    service: "notification-service",
-    message: "Notification Service is running"
-  });
-
-});
+router.get("/", getNotifications);
 
 module.exports = router;

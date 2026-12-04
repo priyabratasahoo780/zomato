@@ -1,12 +1,23 @@
 const { Pool } = require("pg");
 
-const pool = new Pool({
-  user: process.env.DB_USER,
-  host: process.env.DB_HOST,
-  database: process.env.DB_NAME,
-  password: process.env.DB_PASSWORD,
-  port: process.env.DB_PORT
-});
+const sslConfig =
+  process.env.DB_SSL === "true"
+    ? { rejectUnauthorized: false }
+    : false;
+
+const pool = process.env.DATABASE_URL
+  ? new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: sslConfig
+    })
+  : new Pool({
+      user: process.env.DB_USER,
+      host: process.env.DB_HOST,
+      database: process.env.DB_NAME,
+      password: process.env.DB_PASSWORD,
+      port: Number(process.env.DB_PORT) || 5432,
+      ssl: sslConfig
+    });
 
 const connectDB = async () => {
   try {
@@ -16,10 +27,7 @@ const connectDB = async () => {
 
     await createTables();
   } catch (error) {
-    console.error(
-      "PostgreSQL connection failed:",
-      error.message
-    );
+    console.error("PostgreSQL connection failed:", error.message);
 
     process.exit(1);
   }
@@ -39,23 +47,13 @@ const createTables = async () => {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS orders (
       id SERIAL PRIMARY KEY,
-
-      user_id INTEGER NOT NULL
-        REFERENCES users(id),
-
+      user_id INTEGER NOT NULL REFERENCES users(id),
       restaurant_id VARCHAR(100) NOT NULL,
-
       items JSONB NOT NULL,
-
       total_amount NUMERIC(10, 2) NOT NULL,
-
       delivery_address TEXT NOT NULL,
-
-      status VARCHAR(30)
-        DEFAULT 'PLACED',
-
-      created_at TIMESTAMP
-        DEFAULT CURRENT_TIMESTAMP
+      status VARCHAR(30) DEFAULT 'PLACED',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
   `);
 

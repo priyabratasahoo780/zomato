@@ -1,7 +1,10 @@
 const amqp = require("amqplib");
 
+let connection;
 let channel;
 let onConnectCallback = null;
+
+const EXCHANGE = "order_exchange";
 const QUEUE = "order_events";
 
 const connectRabbitMQ = async (onConnected) => {
@@ -10,7 +13,7 @@ const connectRabbitMQ = async (onConnected) => {
   }
 
   try {
-    const connection = await amqp.connect(process.env.RABBITMQ_URL);
+    connection = await amqp.connect(process.env.RABBITMQ_URL);
 
     // Prevent uncaught ECONNRESET crash
     connection.on("error", (err) => {
@@ -18,12 +21,15 @@ const connectRabbitMQ = async (onConnected) => {
     });
 
     connection.on("close", () => {
+      channel = null;
       console.warn("RabbitMQ connection closed. Reconnecting in 5 seconds...");
       setTimeout(() => connectRabbitMQ(onConnectCallback), 5000);
     });
 
     channel = await connection.createChannel();
+    await channel.assertExchange(EXCHANGE, "fanout", { durable: true });
     await channel.assertQueue(QUEUE, { durable: true });
+    await channel.bindQueue(QUEUE, EXCHANGE, "");
 
     console.log("Restaurant Service connected to RabbitMQ");
 
@@ -33,13 +39,16 @@ const connectRabbitMQ = async (onConnected) => {
   } catch (error) {
     console.error("RabbitMQ connection failed:", error.message);
     setTimeout(() => connectRabbitMQ(onConnectCallback), 5000);
-  } 
+  }
 };
 
-const getChannel = () => channel; 
+const getChannel = () => channel;
+const getConnection = () => connection;
 
 module.exports = {
   connectRabbitMQ,
   getChannel,
+  getConnection,
+  EXCHANGE,
   QUEUE
 };

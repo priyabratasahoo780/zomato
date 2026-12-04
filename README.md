@@ -11,13 +11,14 @@ flowchart LR
     Client["Client / Frontend"] --> Gateway["API Gateway (:4000)"]
     Gateway -->|"/api/auth, /api/orders"| UOS["User & Order Service (:5001)"]
     Gateway -->|"/api/restaurants"| RS["Restaurant Service (:5002)"]
+    Gateway -->|"/api/notifications"| NS["Notification Service (:5003)"]
 
     UOS --> PG[("PostgreSQL\nusers & orders")]
     RS --> Mongo[("MongoDB\nrestaurants & foods")]
 
-    UOS -->|"Publishes order.created / order.cancelled"| RMQ["RabbitMQ"]
+    UOS -->|"Publishes order.created / order.cancelled"| RMQ["RabbitMQ (order_exchange)"]
     RMQ -->|"order_events queue"| RS
-    RMQ -->|"order_exchange -> notification_events"| NS["Notification Service (:5003)"]
+    RMQ -->|"notification_events queue"| NS
 ```
 
 ---
@@ -30,7 +31,8 @@ flowchart LR
   - `/api/auth/*` $\rightarrow$ User & Order Service (`http://localhost:5001`)
   - `/api/orders/*` $\rightarrow$ User & Order Service (`http://localhost:5001`)
   - `/api/restaurants/*` $\rightarrow$ Restaurant Service (`http://localhost:5002`)
-- **CORS Enabled & Health Monitoring**: Exposes `GET /health` for gateway status checks.
+  - `/api/notifications/*` $\rightarrow$ Notification Service (`http://localhost:5003`)
+- **Graceful Error Handling & Health Monitoring**: Returns `502 Bad Gateway` JSON if a downstream service is unreachable and exposes `GET /health`.
 
 ### 2. User & Order Service (`services/user-order-service` — Port `5001`)
 - **User Registration & Login**:
@@ -55,8 +57,8 @@ flowchart LR
 
 ### 4. Notification Service (`services/notification-service` — Port `5003`)
 - **Event-Driven Notifications**: Connects to RabbitMQ (`order_exchange` fanout exchange bound to durable `notification_events` queue with `prefetch(1)`).
-- **Order Lifecycle Alerts**: Processes `order.created` (Order Confirmed with order ID, user ID, restaurant ID, and total amount) and `order.cancelled` (Order Cancelled) events.
-- **Health & Status Endpoints**: Provides `GET /health` and `GET /api/notifications`.
+- **Order Lifecycle Alerts**: Processes `order.created` (Order Confirmed with order ID, user ID, restaurant ID, and total amount) and `order.cancelled` (Order Cancelled) events, keeping recent notification history in memory.
+- **Health & Status Endpoints**: Provides `GET /health` and `GET /api/notifications` (returns service status and recent notifications).
 
 ---
 
@@ -78,7 +80,7 @@ All client requests (except direct service health checks or `notification-servic
 | `GET` | `/api/restaurants/:id` | No | Restaurant | Get a single restaurant by ID |
 | `POST` | `/api/restaurants/:restaurantId/foods` | No | Restaurant | Add a food item (`name`, `price`) to a restaurant |
 | `GET` | `/api/restaurants/:restaurantId/foods` | No | Restaurant | Get all food items for a restaurant |
-| `GET` | `/api/notifications` | No | Notification | Check notification service status (port `5003`) |
+| `GET` | `/api/notifications` | No | Notification | View service status and recent notifications |
 
 
 ## Tech Stack
@@ -133,4 +135,21 @@ Install dependencies and configure `.env` in each service folder:
    npm install
    npm start
    ```
-   Required `.env` variables: `PORT`, `USER_ORDER_SERVICE_URL`, `RESTAURANT_SERVICE_URL`.
+   Required `.env` variables: `PORT`, `USER_ORDER_SERVICE_URL`, `RESTAURANT_SERVICE_URL`, `NOTIFICATION_SERVICE_URL`.
+
+---
+
+## Deployment
+
+Each service includes its own `Dockerfile`, `.dockerignore`, and `.env.example` so it can be deployed independently (e.g., Render, Railway, Fly.io, AWS ECS, Cloud Run) or together using Docker Compose.
+
+### Option A: Deploy Full Stack with Docker Compose
+```bash
+docker compose up --build -d
+```
+This starts PostgreSQL, MongoDB, RabbitMQ, `user-order-service`, `restaurant-service`, `notification-service`, and `api-gateway` (exposed on port `4000`).
+
+### Option B: Deploy Services Independently
+1. Set the root directory to the target service (`api-gateway`, `services/user-order-service`, `services/restaurant-service`, or `services/notification-service`).
+2. Use the service's `Dockerfile` (or `npm install --omit=dev` + `npm start`).
+3. Configure the environment variables listed in that service's `.env.example` (`user-order-service` supports `DATABASE_URL` + `DB_SSL=true` for managed cloud PostgreSQL).
