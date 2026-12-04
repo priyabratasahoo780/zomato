@@ -26,59 +26,58 @@ A full-stack food discovery and order management platform built with a **React +
 
 ### 1. System Architecture
 ```text
-+-----------------------------------+
-|   React + Vite Frontend (Vercel)  |
-|   https://zomatoa.vercel.app/     |
-+-----------------+-----------------+
-                  |  HTTPS + Bearer JWT
-                  v
-+-----------------------------------+
-|      API Gateway (Port 4000)      |
-|  zomato-api-gateway-i620.onrender |
-+---+-------------+-------------+---+
-    |             |             |
-    | /api/auth   | /api/       | /api/
-    | /api/orders | restaurants | notifications
-    v             v             v
-+--------+   +----------+   +--------------+
-| User & |   |Restaurant|   | Notification |
-| Order  |   | Service  |   |   Service    |
-| (:5001)|   | (:5002)  |   |   (:5003)    |
-+---+----+   +----+-----+   +------+-------+
-    |             |                ^
-    v             v                |
-[PostgreSQL]  [MongoDB Atlas]      |
-(users,       (restaurants,        |
- orders)       foods)              |
-    |                              |
-    |  Publish order.created /     |  Consume
-    |  order.cancelled             |  notification_events
-    v                              |
-+----------------------------------+
-|   RabbitMQ (order_exchange - fanout)   |
-+-------------------+--------------------+
-                    |  Consume order_events
-                    +-------------------------> [Restaurant Service]
+                 [ React + Vite Frontend (Vercel) ]
+                   https://zomatoa.vercel.app/
+                                  |
+                       HTTPS + Bearer JWT
+                                  v
+                 [     API Gateway (Port 4000)    ]
+                 zomato-api-gateway-i620.onrender
+                      /           |            \
+         /api/auth   /            |             \  /api/notifications
+         /api/orders/             |              \
+                   v              v               v
+      +----------------+  +---------------+  +--------------------+
+      | User & Order   |  | Restaurant    |  | Notification       |
+      | Service (:5001)|  | Service(:5002)|  | Service (:5003)    |
+      +-------+--------+  +-------+-------+  +---------+----------+
+              |                   |                    ^
+              v                   v                    |
+        [PostgreSQL]       [MongoDB Atlas]             |
+      (users, orders)    (restaurants, foods)          |
+              |                                        |
+              | Publish order.created / cancelled      | Consume
+              v                                        | notification_events
+      +------------------------------------------------+
+      |        RabbitMQ — order_exchange (fanout)      |
+      +-----------------------+------------------------+
+                              | Consume order_events
+                              +----------------------> [Restaurant Service]
 ```
 
 ### 2. Order Placement & Notification Workflow
 ```text
-Customer (React UI)        API Gateway       User-Order Service      PostgreSQL       RabbitMQ (Fanout)     Restaurant & Notification
-        |                       |                    |                   |                    |                        |
-        |-- POST /api/auth/login ->                  |                   |                    |                        |
-        |                       |------------------->|                   |                    |                        |
-        |<-- JWT Token ---------+--------------------|                   |                    |                        |
-        |                       |                    |                   |                    |                        |
-        |-- POST /api/orders -->|------------------->|                   |                    |                        |
-        |   (Bearer JWT)        |                    |-- INSERT order -->|                    |                        |
-        |                       |                    |   (PLACED)        |                    |                        |
-        |                       |                    |-- Publish ------->|                    |                        |
-        |<-- 201 Created -------+--------------------|   order.created   |                    |                        |
-        |                       |                    |                   |                    |-- Fanout event ------->|
-        |                       |                    |                   |                    |   (order_events &      |
-        |                       |                    |                   |                    |    notification_events)|
-        |-- GET /api/notifications ----------------->|                   |                    |                        |
-        |<-- Order Confirmed Alert ------------------------------------------------------------------------------------|
+[1] Customer (React UI)
+     |-- POST /api/auth/login -----------------> [API Gateway]
+     |                                                 |
+     |<-- Returns JWT Token ---------------------------+-- [User-Order Service]
+
+[2] Customer (React UI)
+     |-- POST /api/orders (Bearer JWT) --------> [API Gateway]
+     |                                                 |
+     |                                                 v
+     |                                      [User-Order Service]
+     |                                        |-- INSERT order --> [PostgreSQL]
+     |                                        |-- Publish event -> [RabbitMQ]
+     |<-- 201 Created (Order: PLACED) --------+
+
+[3] RabbitMQ (order_exchange - fanout)
+     |-- Delivers to order_events -------------> [Restaurant Service]
+     |-- Delivers to notification_events ------> [Notification Service]
+
+[4] Customer (React UI)
+     |-- GET /api/notifications ---------------> [API Gateway]
+     |<-- Order Confirmed / Cancelled Alert -----------+-- [Notification Service]
 ```
 
 ---
