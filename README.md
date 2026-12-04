@@ -25,51 +25,60 @@ A full-stack food discovery and order management platform built with a **React +
 ## Architecture & Workflow Diagrams
 
 ### 1. System Architecture
-```mermaid
-flowchart LR
-    User["React Frontend (Vercel)"] -->|"HTTPS + JWT"| Gateway["API Gateway (:4000)"]
-
-    Gateway -->|"/api/auth, /api/orders"| UOS["User & Order Service (:5001)"]
-    Gateway -->|"/api/restaurants"| RS["Restaurant Service (:5002)"]
-    Gateway -->|"/api/notifications"| NS["Notification Service (:5003)"]
-
-    UOS --> PG[("PostgreSQL\nusers & orders")]
-    RS --> Mongo[("MongoDB Atlas\nrestaurants & foods")]
-
-    UOS -->|"Publish order.created / order.cancelled"| RMQ["RabbitMQ\norder_exchange (fanout)"]
-    RMQ -->|"order_events queue"| RS
-    RMQ -->|"notification_events queue"| NS
+```text
++-----------------------------------+
+|   React + Vite Frontend (Vercel)  |
+|   https://zomatoa.vercel.app/     |
++-----------------+-----------------+
+                  |  HTTPS + Bearer JWT
+                  v
++-----------------------------------+
+|      API Gateway (Port 4000)      |
+|  zomato-api-gateway-i620.onrender |
++---+-------------+-------------+---+
+    |             |             |
+    | /api/auth   | /api/       | /api/
+    | /api/orders | restaurants | notifications
+    v             v             v
++--------+   +----------+   +--------------+
+| User & |   |Restaurant|   | Notification |
+| Order  |   | Service  |   |   Service    |
+| (:5001)|   | (:5002)  |   |   (:5003)    |
++---+----+   +----+-----+   +------+-------+
+    |             |                ^
+    v             v                |
+[PostgreSQL]  [MongoDB Atlas]      |
+(users,       (restaurants,        |
+ orders)       foods)              |
+    |                              |
+    |  Publish order.created /     |  Consume
+    |  order.cancelled             |  notification_events
+    v                              |
++----------------------------------+
+|   RabbitMQ (order_exchange - fanout)   |
++-------------------+--------------------+
+                    |  Consume order_events
+                    +-------------------------> [Restaurant Service]
 ```
 
 ### 2. Order Placement & Notification Workflow
-```mermaid
-sequenceDiagram
-    actor C as Customer (React UI)
-    participant GW as API Gateway
-    participant UOS as User & Order Service
-    participant PG as PostgreSQL
-    participant RMQ as RabbitMQ (order_exchange)
-    participant RS as Restaurant Service
-    participant NS as Notification Service
-
-    C->>GW: POST /api/auth/login
-    GW->>UOS: Proxy login request
-    UOS-->>C: Returns JWT Token
-
-    C->>GW: POST /api/orders (Bearer JWT)
-    GW->>UOS: Verify JWT & create order
-    UOS->>PG: INSERT INTO orders (status: PLACED)
-    UOS->>RMQ: Publish order.created event
-    UOS-->>C: 201 Created (Order details)
-
-    par Fanout Event Delivery
-        RMQ-->>RS: Consume from order_events
-        RMQ-->>NS: Consume from notification_events
-    end
-
-    C->>GW: GET /api/notifications
-    GW->>NS: Fetch recent notifications
-    NS-->>C: Order Confirmed alert
+```text
+Customer (React UI)        API Gateway       User-Order Service      PostgreSQL       RabbitMQ (Fanout)     Restaurant & Notification
+        |                       |                    |                   |                    |                        |
+        |-- POST /api/auth/login ->                  |                   |                    |                        |
+        |                       |------------------->|                   |                    |                        |
+        |<-- JWT Token ---------+--------------------|                   |                    |                        |
+        |                       |                    |                   |                    |                        |
+        |-- POST /api/orders -->|------------------->|                   |                    |                        |
+        |   (Bearer JWT)        |                    |-- INSERT order -->|                    |                        |
+        |                       |                    |   (PLACED)        |                    |                        |
+        |                       |                    |-- Publish ------->|                    |                        |
+        |<-- 201 Created -------+--------------------|   order.created   |                    |                        |
+        |                       |                    |                   |                    |-- Fanout event ------->|
+        |                       |                    |                   |                    |   (order_events &      |
+        |                       |                    |                   |                    |    notification_events)|
+        |-- GET /api/notifications ----------------->|                   |                    |                        |
+        |<-- Order Confirmed Alert ------------------------------------------------------------------------------------|
 ```
 
 ---
